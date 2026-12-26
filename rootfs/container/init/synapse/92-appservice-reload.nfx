@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: © 2026 Nfrastack <code@nfrastack.com>
+#
+# SPDX-License-Identifier: MIT
+
+[init]
+name = 92-appservice-reload
+manifest_version = 1
+run = sequential
+
+[step.autogenerate_appservice]
+op = call
+func = synapse_autogenerate_appservice
+on-fail = exit
+
+[step.restart_synapse]
+op = exec
+command = nfx service restart 10-synapse
+timeout = 60s
+on-fail = warn

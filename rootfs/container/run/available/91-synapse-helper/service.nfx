@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: © 2026 Nfrastack <code@nfrastack.com>
+#
+# SPDX-License-Identifier: MIT
+
+[service]
+manifest_version = 1
+command = nfx
+args = init --manifest /container/init/synapse/90-admin-user.nfx
+name = synapse-helper
+after = 10-synapse
+
+[restart]
+oneshot = true
+restarts = 3
+forever = false
+on-fatal-message = Admin user creation failed after retries - see the container logs
+
+[log]
+type = console
+prefix = [synapse-helper]

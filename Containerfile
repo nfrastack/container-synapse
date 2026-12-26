@@ -18,23 +18,27 @@ LABEL \
         org.opencontainers.image.licenses="MIT"
 
 ARG \
-    SYNAPSE_VERSION="v1.166.0" \
+    SYNAPSE_VERSION="v1.167.1" \
     PROVIDER_LDAP_VERSION="v0.4.0" \
     PROVIDER_SHARED_SECRET_VERSION="2.0.3" \
     SYNAPSE_REPO_URL="https://github.com/element-hq/synapse" \
     PROVIDER_LDAP_REPO_URL="https://github.com/matrix-org/matrix-synapse-ldap3" \
-    PROVIDER_SHARED_SECRET_REPO_URL="https://github.com/devture/matrix-synapse-shared-secret-auth"
-
+    PROVIDER_SHARED_SECRET_REPO_URL="https://github.com/devture/matrix-synapse-shared-secret-auth" \
+ \
+    GIT_SHA
 COPY CHANGELOG.md /usr/src/container/CHANGELOG.md
 COPY LICENSE /usr/src/container/LICENSE
 COPY README.md /usr/src/container/README.md
 
 ENV \
     CONTAINER_ENABLE_SCHEDULING=TRUE \
+    CONTAINER_ENABLE_LOGROTATE=TRUE \
     IMAGE_NAME="nfrastack/synapse" \
     IMAGE_REPO_URL="https://github.com/nfrastack/container-synapse/"
 
 RUN echo "" && \
+    set -a && \
+    eval "$(nfx info)" && \
     SYNAPSE_BUILD_DEPS_ALPINE=" \
                                     g++ \
                                     py3-gpep517 \
@@ -56,7 +60,6 @@ RUN echo "" && \
                                 py3-asn1 \
                                 py3-asn1-modules \
                                 py3-attrs \
-                                #py3-authlib \
                                 py3-boto3 \
                                 py3-botocore \
                                 py3-bcrypt \
@@ -85,7 +88,6 @@ RUN echo "" && \
                                 py3-pydantic \
                                 py3-pymacaroons \
                                 py3-pynacl \
-                                #py3-saml2 \
                                 py3-service_identity \
                                 py3-setuptools-rust \
                                 py3-signedjson \
@@ -93,27 +95,24 @@ RUN echo "" && \
                                 py3-treq \
                                 py3-tqdm \
                                 py3-twisted \
-                                #py3-txacme \
-                                #py3-txredisapi \
                                 py3-typing-extensions \
                                 py3-yaml \
                                 sed \
                                 sqlite \
                             " \
                             && \
-    source /container/base/functions/container/build && \
-    container_build_log image && \
-    create_user synapse 8008 synapse 8008 /dev/null && \
-    package update && \
-    package upgrade && \
-    package install \
+
+    SYNAPSE_BUILD_DEPS_DEBIAN="" && \
+    SYNAPSE_RUN_DEPS_DEBIAN="" && \
+    nfx build log image && \
+    nfx user add --uid 8008 --gid 8008 --group synapse --home /dev/null --shell /sbin/nologin synapse && \
+    nfx package update && \
+    nfx package upgrade && \
+    nfx package install \
                         SYNAPSE_BUILD_DEPS \
                         SYNAPSE_RUN_DEPS \
                     && \
-    package build go buildtime && \
-    package build yq && \
-    \
-    clone_git_repo "${SYNAPSE_REPO_URL}" "${SYNAPSE_VERSION}" && \
+    nfx build repo clone "${SYNAPSE_REPO_URL}" "${SYNAPSE_VERSION}" && \
     cd /usr/src/synapse && \
     gpep517 build-wheel \
 		                --wheel-dir dist \
@@ -137,25 +136,25 @@ RUN echo "" && \
                                 /container/data/synapse \
                                 /var/run/synapse \
                                 && \
-    container_build_log add "Synapse" "${SYNAPSE_VERSION}" "${SYNAPSE_REPO_URL}" && \
-    \
-    clone_git_repo "${PROVIDER_LDAP_REPO_URL}" "${PROVIDER_LDAP_VERSION}" && \
+    nfx build log add "Synapse" "${SYNAPSE_VERSION}" "${SYNAPSE_REPO_URL}" && \
+    nfx build repo clone "${PROVIDER_LDAP_REPO_URL}" "${PROVIDER_LDAP_VERSION}" && \
+    cd /usr/src/matrix_synapse_ldap3 && \
     gpep517 build-wheel \
 		                --wheel-dir dist \
                         --output-fd 1 \
                         && \
     pip install --break-system-packages --upgrade dist/*.whl && \
-    container_build_log add "Synapse LDAP Authentication Provider" "${PROVIDDER_LDAP_VERSION}" "${PROVIDER_LDAP_REPO_URL}" && \
-    \
-    clone_git_repo "${PROVIDER_SHARED_SECRET_REPO_URL}" "${PROVIDER_SHARED_SECRET_VERSION}" && \
+    nfx build log add "Synapse LDAP Authentication Provider" "${PROVIDER_LDAP_VERSION}" "${PROVIDER_LDAP_REPO_URL}" && \
+    nfx build repo clone "${PROVIDER_SHARED_SECRET_REPO_URL}" "${PROVIDER_SHARED_SECRET_VERSION}" && \
+    cd /usr/src/matrix_synapse_shared_secret_auth && \
     cp -R shared_secret_authenticator.py /usr/lib/python*/ && \
-    container_build_log add "Synapse Shared Secret provider" "${PROVIDER_SHARED_SECRET_VERSION}" "${PROVIDER_SHARED_SECRET_REPO_URL}" && \
+    nfx build log add "Synapse Shared Secret provider" "${PROVIDER_SHARED_SECRET_VERSION}" "${PROVIDER_SHARED_SECRET_REPO_URL}" && \
     \
-    package remove \
+    nfx package remove \
                     SYNAPSE_BUILD_DEPS \
                     && \
-    package cleanup
-
-EXPOSE 8008
+    nfx package cleanup && \
+    nfx build sbom snapshot
 
 COPY rootfs /
+

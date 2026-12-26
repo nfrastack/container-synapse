@@ -1,0 +1,338 @@
+## nfrastack/synapse Synapse Configuration
+## Rendered Automatically - do not edit.
+## To use your own configuration files set SETUP_MODE=MANUAL when starting container.
+## https://matrix-org.github.io/synapse/latest/usage/configuration/config_documentation.html
+
+pid_file: /var/run/synapse/homeserver.pid
+server_name: "${SERVER_NAME}"
+public_baseurl: ${SERVER_URL}
+serve_server_wellknown: false
+web_client_location:
+report_stats: false
+
+## Networking
+listeners:
+{{if ENABLE_HTTP}}
+  - type: http
+    port: ${HTTP_LISTEN_PORT}
+    tls: ${HTTP_ENABLE_TLS_LC}
+    x_forwarded: ${HTTP_ENABLE_X_FORWARDED_LC}
+    bind_addresses: [{{csv HTTP_LISTEN_IP}}]
+    resources:
+      - names: [{{csv HTTP_MODE}}]
+        compress: ${HTTP_ENABLE_COMPRESSION_LC}
+{{endif}}
+{{if ENABLE_METRICS}}
+  - type: metrics
+    port: ${METRICS_LISTEN_PORT}
+    bind_addresses: [{{csv METRICS_LISTEN_IP}}]
+{{endif}}
+
+## Database
+{{if DB_TYPE=postgres*}}
+database:
+  name: psycopg2
+  txn_limit: ${DB_TRANSACTION_LIMIT}
+  args:
+    user: ${DB_USER}
+    password: ${DB_PASS}
+    database: ${DB_NAME}
+    host: ${DB_HOST}
+    port: ${DB_PORT}
+    cp_min: ${DB_POOL_MIN}
+    cp_max: ${DB_POOL_MAX}
+{{else}}
+database:
+  name: sqlite3
+  args:
+    database: ${DB_SQLITE_ABS}
+{{endif}}
+
+### Authentication
+#modules:
+#  - module: "ldap_auth_provider.LdapAuthProviderModule"
+#    config:
+#      enabled: false
+#      mode: "search"
+#      uri: "ldap://ldap.example.com:389"
+#      start_tls: false
+#      base: "dc=example,dc=com"
+#      default_domain: example.com
+#      attributes:
+#        uid: "uid"
+#        mail: "mail"
+#        name: "displayName"
+#      bind_dn: "cn=dsa-synapse,ou=dsa,ou=Access,dc=example,dc=com"
+#      bind_password: "password"
+#      filter: "(objectClass=inetOrgPerson)"
+#   - module: shared_secret_authenticator.SharedSecretAuthProvider
+#       config:
+#         shared_secret: "YOUR_SHARED_SECRET_GOES_HERE"
+#
+#          # By default, only login requests of type 'com.devture.shared_secret_auth' are supported.
+#          # Below, we explicitly enable support for the old 'm.login.password' login type,
+#          # which was used in v1 of matrix-synapse-shared-secret-auth and still widely supported by external software.
+#          # If you don't need such legacy support, consider setting this to 'false' or omitting it entirely.
+#          m_login_password_support_enabled: true
+#
+#          # By default, only login requests of type 'com.devture.shared_secret_auth' are supported.
+#          # Advertising support for such an authentication type causes a problem with Element, however.
+#          # See: https://github.com/vector-im/element-web/issues/19605
+#          #
+#          # Uncomment the line below to disable 'com.devture.shared_secret_auth support.
+#          # You will then need to:
+#          # - have 'm_login_password_support_enabled: true' to enable the 'm.login.password' login type
+#          # - authenticate using 'm.login.password' requests, instead of 'com.devture.shared_secret_auth' requests.
+#          # com_devture_shared_secret_auth_support_enabled: false
+#
+#
+#oidc_providers:
+#  - idp_id: auth-example-com
+#    idp_name: SSO
+#    discover: true
+#    issuer: "https://auth.example.com/"
+#    client_id: "synapse-example-com"
+#    client_secret: "secret"
+#    #user_profile_method: "userinfo_endpoint"
+#    # ^ if removed and using LLNG force sending claims in id token
+#    scopes:
+#      - "openid"
+#      - "profile"
+#      - "email"
+#    user_mapping_provider:
+#      config:
+#        subject_claim: "sub"
+#        localpart_template: "{{ user.preferred_username }}"
+#        display_name_template: "{{ user.given_name }} {{ user.family_name }}"
+#        email_template: "{{ user.email }}"
+#
+
+## Email
+email:
+  smtp_host: postfix-relay
+  smtp_port: 25
+  smtp_user:
+  smtp_pass:
+  force_tls: false
+  require_transport_security: false
+  enable_tls: false
+  notif_from: "Your Friendly %(app)s homeserver <noreply@example.com>"
+  app_name: my_branded_matrix_server
+  enable_notifs: false
+  notif_for_new_users: false
+  client_base_url: "http://localhost/riot"
+  validation_token_lifetime: 15m
+  invite_client_location: https://app.element.io
+  subjects:
+    message_from_person_in_room: "[%(app)s] You have a message on %(app)s from %(person)s in the %(room)s room..."
+    message_from_person: "[%(app)s] You have a message on %(app)s from %(person)s..."
+    messages_from_person: "[%(app)s] You have messages on %(app)s from %(person)s..."
+    messages_in_room: "[%(app)s] You have messages on %(app)s in the %(room)s room..."
+    messages_in_room_and_others: "[%(app)s] You have messages on %(app)s in the %(room)s room and others..."
+    messages_from_person_and_others: "[%(app)s] You have messages on %(app)s from %(person)s and others..."
+    invite_from_person_to_room: "[%(app)s] %(person)s has invited you to join the %(room)s room on %(app)s..."
+    invite_from_person: "[%(app)s] %(person)s has invited you to chat on %(app)s..."
+    password_reset: "[%(server_name)s] Password reset"
+    email_validation: "[%(server_name)s] Validate your email"
+
+## Federation
+allow_profile_lookup_over_federation: true
+allow_device_name_lookup_over_federation: false
+key_refresh_interval: 1d
+suppress_key_server_warning: false
+trusted_key_servers:
+  - server_name: "matrix.org"
+
+## Logging
+log_config: "${CONFIG_PATH}/${SERVER_NAME}_log.config"
+
+## Media
+media_store_path: ${MEDIA_PATH}
+enable_media_repo: ${ENABLE_MEDIA_REPO}
+media_retention:
+  local_media_lifetime: ${MEDIA_RETENTION_LOCAL}
+  remote_media_lifetime: ${MEDIA_RETENTION_REMOTE}
+uploads_path: ${UPLOAD_PATH}
+max_upload_size: ${MEDIA_MAX_UPLOAD_SIZE}
+max_image_pixels: ${MEDIA_MAX_IMAGE_PIXELS}
+max_spider_size: ${MEDIA_MAX_SPIDER_SIZE}
+dynamic_thumbnails: ${MEDIA_DYNAMIC_THUMBNAILS}
+thumbnail_sizes:
+  - width: 32
+    height: 32
+    method: crop
+  - width: 96
+    height: 96
+    method: crop
+  - width: 320
+    height: 240
+    method: scale
+  - width: 640
+    height: 480
+    method: scale
+  - width: 800
+    height: 600
+    method: scale
+
+## Performance
+### Background Updates
+background_updates:
+    background_update_duration_ms: 100
+    sleep_enabled: true
+    sleep_duration_ms: 1000
+    min_batch_size: 1
+    default_batch_size: 100
+
+### Caches
+event_cache_size: "10K"
+caches:
+  global_factor: 0.5
+  per_cache_factors:
+    get_users_who_share_room_with_user: 2.0
+  expire_caches: true
+  cache_entry_ttl: 30m
+  sync_response_cache_duration: 2m
+#  cache_autotuning:
+#    max_cache_memory_usage:
+#    target_cache_memory_usage:
+#    min_cache_ttl:
+
+### Rate Limiting
+rc_message:
+  per_second: 0.2
+  burst_count: 10
+rc_registration:
+  per_second: 0.17
+  burst_count: 3
+rc_registration_token_validity:
+  per_second: 0.1
+  burst_count: 6
+rc_login:
+  address:
+    per_second: 0.17
+    burst_count: 3
+  account:
+    per_second: 0.17
+    burst_count: 3
+  failed_attempts:
+    per_second: 0.17
+    burst_count: 3
+rc_joins:
+  local:
+    per_second: 0.1
+    burst_count: 10
+  remote:
+    per_second: 0.01
+    burst_count: 10
+rc_joins_per_room:
+  per_second: 1
+  burst_count: 10
+rc_3pid_validation:
+  per_second: 0.003
+  burst_count: 5
+rc_invites:
+  per_room:
+    per_second: 0.3
+    burst_count: 10
+  per_user:
+    per_second: 0.003
+    burst_count: 5
+  per_issuer:
+    per_second: 0.5
+    burst_count: 5
+rc_third_party_invite:
+  per_second: 0.2
+  burst_count: 10
+rc_federation:
+  window_size: 1000
+  sleep_limit: 10
+  sleep_delay: 500
+  reject_limit: 50
+  concurrent: 3
+federation_rr_transactions_per_room_per_second: 50
+
+## Rooms
+allow_per_room_profiles: true
+allow_public_rooms_without_auth: false
+enable_room_list_search: true
+encryption_enabled_by_default_for_room_type: off
+presence:
+  enabled: true
+stats:
+  enabled: true
+
+## Secrets
+form_secret: "${SECRET_FORM}"
+macaroon_secret_key: "${SECRET_MACAROON}"
+registration_shared_secret: "${SECRET_REGISTRATION}"
+signing_key_path: "${CERT_PATH}/${SERVER_KEY}_signing.key"
+
+## Security and Passwords
+bcrypt_rounds: 12
+
+## Server Features
+admin_contact: 'mailto:${CONTACT_ADMIN_EMAIL}'
+enable_registration: false
+registration_requires_token: false
+allow_guest_access: false
+#default_room_version: "9"
+block_non_admin_invites: false
+enable_group_creation: false
+enable_search: true
+expire_access_token: false
+hs_disabled: false
+hs_disabled_message: "Home server is disabled"
+include_profile_data_on_invite: true
+limit_profile_requests_to_users_who_share_rooms: false
+max_avatar_size: 10M
+require_auth_for_profile_requests: true
+require_membership_for_aliases: true
+user_ips_max_age: 28d
+
+## Users
+enable_set_displayname: true
+enable_set_avatar_url: true
+enable_3pid_changes: true
+user_directory:
+  enabled: true
+  search_all_users: false
+  prefer_local_users: false
+
+## Templates
+templates:
+  custom_template_directory: ${TEMPLATE_PATH}
+
+## URL Previews
+url_preview_enabled: true
+url_preview_ip_range_blacklist:
+  - '127.0.0.0/8'
+  - '10.0.0.0/8'
+  - '172.16.0.0/12'
+  - '192.168.0.0/16'
+  - '100.64.0.0/10'
+  - '192.0.0.0/24'
+  - '169.254.0.0/16'
+  - '192.88.99.0/24'
+  - '198.18.0.0/15'
+  - '192.0.2.0/24'
+  - '198.51.100.0/24'
+  - '203.0.113.0/24'
+  - '224.0.0.0/4'
+  - '::1/128'
+  - 'fe80::/10'
+  - 'fc00::/7'
+  - '2001:db8::/32'
+  - 'ff00::/8'
+  - 'fec0::/10'
+
+## Voice over IP
+#turn_uris: [turn:example.org]
+#turn_shared_secret: "YOUR_SHARED_SECRET"
+#turn_username: "TURNSERVER_USERNAME"
+#turn_password: "TURNSERVER_PASSWORD"
+turn_user_lifetime: 1h
+turn_allow_guests: true
+
+########
+#From tutorials
+disable_msisdn_registration: true

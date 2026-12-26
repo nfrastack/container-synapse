@@ -1,0 +1,34 @@
+# SPDX-FileCopyrightText: © 2026 Nfrastack <code@nfrastack.com>
+#
+# SPDX-License-Identifier: MIT
+
+[init]
+name = 90-admin-user
+manifest_version = 1
+run = sequential
+
+[step.first-install-lines]
+op = exec
+command = wc -l ${DATA_PATH%/}/.synapse-version
+capture = version_line_count
+timeout = 30s
+on-fail = warn
+
+[step.wait-port]
+[if:CREATE_ADMIN_USER=true]
+[if:version_line_count=1 *]
+op = wait
+type = tcp
+host = 127.0.0.1
+port = ${HTTP_LISTEN_PORT}
+timeout = 300s
+interval = 5s
+on-fail = warn
+
+[step.create-admin]
+[if:CREATE_ADMIN_USER=true]
+[if:version_line_count=1 *]
+op = exec
+command = /usr/bin/register_new_matrix_user -u ${ADMIN_USER} -p ${ADMIN_PASS} -a -c ${CONFIG_PATH%/}/${CONFIG_FILE} http://127.0.0.1:${HTTP_LISTEN_PORT}
+timeout = 300s
+on-fail = warn

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: © 2026 Nfrastack <code@nfrastack.com>
+#
+# SPDX-License-Identifier: MIT
+
+[service]
+manifest_version = 1
+command = nfx
+args = watch ${APPSERVICE_PATH} -- nfx init --manifest /container/init/synapse/92-appservice-reload.nfx
+name = appservice-watch
+after = 10-synapse
+
+[restart]
+restarts = 0
+forever = true
+quiet_start = true
+fatal-exits =
+on-fatal-message = Appservice reload watch stopped unexpectedly - check the container logs
+
+[log]
+type = console
+prefix = [appservice-watch]

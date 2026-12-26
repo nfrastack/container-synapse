@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: © 2026 Nfrastack <code@nfrastack.com>
+#
+# SPDX-License-Identifier: MIT
+
+[init]
+name = 10-synapse
+manifest_version = 1
+run = sequential
+
+[step.bootstrap_filesystem]
+op = call
+func = synapse_bootstrap_filesystem
+on-fail = exit
+
+[step.generate_configuration]
+[if:SETUP_MODE=auto]
+op = call
+func = synapse_generate_configuration
+on-fail = exit
+
+[step.check_version]
+[if:SETUP_MODE=auto]
+op = call
+func = synapse_check_version
+on-fail = exit

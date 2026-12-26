@@ -1,3 +1,9 @@
+## 1.0.0pre 2026-12-26 <code at nfrastack dot com>
+
+   ### Added
+      - NFX
+      - Synapse 1.167.1
+
 ## 0.9.28 2026-11-25 <code at nfrastack dot com>
 
    ### Added

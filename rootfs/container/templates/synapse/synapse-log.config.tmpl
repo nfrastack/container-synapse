@@ -1,0 +1,49 @@
+## nfrastack/synapse Synapse Logging Configuration
+## Rendered from synapse-log.config.tmpl - do not edit.
+## If you want to use your own configuration files set SETUP_MODE=MANUAL when starting container
+#
+# [1]: https://docs.python.org/3/library/logging.config.html#configuration-dictionary-schema
+# [2]: https://matrix-org.github.io/synapse/latest/structured_logging.html
+
+version: 1
+
+formatters:
+    precise:
+        format: '%(asctime)s - %(name)s - %(lineno)d - %(levelname)s - %(request)s - %(message)s'
+    structured:
+        class: synapse.logging.TerseJsonFormatter
+
+handlers:
+    file:
+        class: logging.FileHandler
+        formatter: ${LOG_FORMAT_FILE}
+        filename: ${LOG_PATH}/${LOG_FILE}
+        encoding: utf8
+
+    buffer:
+        class: synapse.logging.handlers.PeriodicallyFlushingMemoryHandler
+        target: file
+        capacity: ${LOG_BUFFER}
+        # Other values: 50 (CRITICAL), 30 (WARNING), 20 (INFO), 10 (DEBUG)
+        flushLevel: ${LOG_LEVEL_FLUSH}
+        period: ${LOG_INTERVAL_FLUSH_FORCE}
+
+    console:
+        class: logging.StreamHandler
+        formatter: ${LOG_FORMAT_CONSOLE}
+
+loggers:
+    ldap3:
+       level: ${LOG_LEVEL_LDAP}
+    ldap_auth_provider:
+       level: ${LOG_LEVEL_LDAP_AUTH_PROVIDER}
+    shared_secret_authenticator:
+        level: ${LOG_LEVEL_SHARED_SECRET_AUTHENTICATOR}
+    synapse.storage.SQL:
+        level: ${LOG_LEVEL_SQL}
+
+root:
+    level: ${LOG_LEVEL}
+    handlers: [${LOG_TYPE}]
+
+disable_existing_loggers: false

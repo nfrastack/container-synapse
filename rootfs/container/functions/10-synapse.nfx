@@ -1,0 +1,449 @@
+# SPDX-FileCopyrightText: © 2026 Nfrastack <code@nfrastack.com>
+#
+# SPDX-License-Identifier: MIT
+
+[func.synapse_bootstrap_filesystem]
+
+[func.synapse_bootstrap_filesystem.body.dirs]
+op = create_folder
+path = ${DATA_PATH},${CONFIG_PATH},${CERT_PATH},${LOG_PATH},${TEMPLATE_PATH},${UPLOAD_PATH}
+owner = synapse:synapse
+mode = 755
+on-fail = exit
+
+[func.synapse_bootstrap_filesystem.body.dirs-appservice]
+[if:file:${APPSERVICE_PATH}=missing]
+op = create_folder
+path = ${APPSERVICE_PATH}
+owner = synapse:synapse
+mode = 755
+on-fail = warn
+quiet = true
+
+[func.synapse_bootstrap_filesystem.body.dirs-media]
+[if:ENABLE_MEDIA_REPO=true]
+op = create_folder
+path = ${MEDIA_PATH}
+owner = synapse:synapse
+mode = 755
+on-fail = exit
+
+[func.synapse_bootstrap_filesystem.body.dirs-sqlite]
+[if:${DB_TYPE,,}=sqlite*]
+op = create_folder
+path = ${DB_SQLITE_PATH}
+owner = synapse:synapse
+mode = 755
+on-fail = warn
+
+[func.synapse_bootstrap_filesystem.body.logrotate-file]
+[if:${LOG_TYPE,,}=file]
+op = exec
+command = nfx log rotate --register --name synapse --path ${LOG_PATH%/}/${LOG_FILE} --user synapse --group synapse
+timeout = 30s
+on-fail = warn
+quiet = true
+
+[func.synapse_bootstrap_filesystem.body.logrotate-both]
+[if:${LOG_TYPE,,}=both]
+op = exec
+command = nfx log rotate --register --name synapse --path ${LOG_PATH%/}/${LOG_FILE} --user synapse --group synapse
+timeout = 30s
+on-fail = warn
+quiet = true
+
+[func.synapse_bootstrap_filesystem.body.watcher-on]
+[if:ENABLE_APPSERVICE_WATCHER=true]
+op = remove
+path = /container/run/available/92-appservice-watch/down
+on-fail = warn
+quiet = true
+
+[func.synapse_bootstrap_filesystem.body.watcher-off]
+[if:ENABLE_APPSERVICE_WATCHER!=true]
+op = write_file
+file = /container/run/available/92-appservice-watch/down
+owner = root:root
+mode = 644
+text =
+on-fail = warn
+quiet = true
+
+[func.synapse_bootstrap_filesystem.body.helper-off]
+[if:file:${DATA_PATH%/}/.synapse-version=exists]
+op = write_file
+file = /container/run/available/91-synapse-helper/down
+owner = root:root
+mode = 644
+text =
+on-fail = warn
+quiet = true
+
+[func.synapse_bootstrap_filesystem.body.helper-on]
+[if:file:${DATA_PATH%/}/.synapse-version=missing]
+op = remove
+path = /container/run/available/91-synapse-helper/down
+on-fail = warn
+quiet = true
+
+[func.synapse_check_version]
+
+[func.synapse_check_version.body.version-installed]
+op = exec
+command = cat /var/run/synapse/version
+capture = installed
+run-as = synapse:synapse
+on-fail = exit
+
+[func.synapse_check_version.body.version-stamp]
+op = exec
+command = date +%Y-%m-%dT%H:%M:%S%Z
+capture = stamp
+on-fail = warn
+quiet = true
+
+[func.synapse_check_version.body.version-first]
+[if:file:${DATA_PATH%/}/.synapse-version=missing]
+op = write_file
+file = ${DATA_PATH%/}/.synapse-version
+owner = synapse:synapse
+mode = 0644
+text = ${installed} first installed on ${stamp}
+on-fail = exit
+
+[func.synapse_check_version.body.version-current]
+[if:file:${DATA_PATH%/}/.synapse-version=exists]
+op = exec
+command = head -n 1 ${DATA_PATH%/}/.synapse-version
+capture = current_version_line
+on-fail = warn
+quiet = true
+
+[func.synapse_check_version.body.version-upgraded]
+[if:file:${DATA_PATH%/}/.synapse-version=exists]
+[if:current_version_line!=*${installed}*]
+op = write_file
+file = ${DATA_PATH%/}/.synapse-version
+owner = synapse:synapse
+mode = 0644
+append = true
+text = ${installed} upgraded on ${stamp}
+on-fail = warn
+quiet = true
+
+[func.synapse_autogenerate_appservice]
+
+[func.synapse_autogenerate_appservice.body.seed]
+op = env
+set = SYN_AS_JSON=[
+on-fail = exit
+
+[func.synapse_autogenerate_appservice.body.yaml]
+op = loop
+from = files:${APPSERVICE_PATH%/}/*.yaml
+item = APPSERVICE
+on-fail = warn
+
+[func.synapse_autogenerate_appservice.body.yaml.body.json]
+op = env
+set = SYN_AS_JSON=${SYN_AS_JSON}"${APPSERVICE}",
+on-fail = warn
+
+[func.synapse_autogenerate_appservice.body.yml]
+op = loop
+from = files:${APPSERVICE_PATH%/}/*.yml
+item = APPSERVICE
+on-fail = warn
+
+[func.synapse_autogenerate_appservice.body.yml.body.json]
+op = env
+set = SYN_AS_JSON=${SYN_AS_JSON}"${APPSERVICE}",
+on-fail = warn
+
+[func.synapse_autogenerate_appservice.body.close]
+op = env
+set = SYN_AS_JSON=${SYN_AS_JSON%,}]
+on-fail = exit
+
+[func.synapse_autogenerate_appservice.body.write]
+op = write_file
+file = ${CONFIG_PATH%/}/appservices.yaml
+owner = synapse:synapse
+mode = 0644
+text = app_service_config_files: ${SYN_AS_JSON}
+on-fail = exit
+
+[func.synapse_generate_configuration]
+
+[func.synapse_generate_configuration.body.secrets]
+op = transform_var
+from = file
+vars = ADMIN_USER,ADMIN_PASS,DB_HOST,DB_PORT,DB_NAME,DB_USER,DB_PASS,SECRET_FORM,SECRET_REGISTRATION,SECRET_MACAROON
+on-fail = exit
+
+[func.synapse_generate_configuration.body.require-server]
+op = require
+var = SERVER_NAME
+message = SERVER_NAME is required (Matrix server name, e.g. example.com)
+on-fail = exit
+
+[func.synapse_generate_configuration.body.require-db-host]
+[if:${DB_TYPE,,}=postgres*]
+op = require
+var = DB_HOST
+message = DB_HOST is required for postgres (e.g. postgres)
+on-fail = exit
+
+[func.synapse_generate_configuration.body.require-db-name]
+[if:${DB_TYPE,,}=postgres*]
+op = require
+var = DB_NAME
+message = DB_NAME is required for postgres (e.g. synapse)
+on-fail = exit
+
+[func.synapse_generate_configuration.body.require-db-user]
+[if:${DB_TYPE,,}=postgres*]
+op = require
+var = DB_USER
+message = DB_USER is required for postgres (e.g. synapse)
+on-fail = exit
+
+[func.synapse_generate_configuration.body.require-db-pass]
+[if:${DB_TYPE,,}=postgres*]
+op = require
+var = DB_PASS
+message = DB_PASS is required for postgres
+on-fail = exit
+
+[func.synapse_generate_configuration.body.normalize]
+op = env
+set = CONFIG_PATH=${CONFIG_PATH%/}
+set = CERT_PATH=${CERT_PATH%/}
+set = DATA_PATH=${DATA_PATH%/}
+set = APPSERVICE_PATH=${APPSERVICE_PATH%/}
+set = LOG_PATH=${LOG_PATH%/}
+set = TEMPLATE_PATH=${TEMPLATE_PATH%/}
+set = UPLOAD_PATH=${UPLOAD_PATH%/}
+set = MEDIA_PATH=${MEDIA_PATH%/}
+set = DB_SQLITE_PATH=${DB_SQLITE_PATH%/}
+set = DB_SQLITE_ABS=${DB_SQLITE_PATH%/}/${DB_SQLITE_NAME}
+set = CONFIG_FILE_ABS=${CONFIG_PATH%/}/${CONFIG_FILE}
+set = HTTP_ENABLE_TLS_LC=${HTTP_ENABLE_TLS,,}
+set = HTTP_ENABLE_X_FORWARDED_LC=${HTTP_ENABLE_X_FORWARDED,,}
+set = HTTP_ENABLE_COMPRESSION_LC=${HTTP_ENABLE_COMPRESSION,,}
+set = SERVER_KEY_LOWER=${SERVER_NAME,,}
+set = SERVER_KEY=${SERVER_KEY_LOWER// /}
+set = LOG_TYPE=${LOG_TYPE,,}
+on-fail = exit
+
+[func.synapse_generate_configuration.body.log-type-both]
+[if:${LOG_TYPE,,}=both]
+op = env
+set = LOG_TYPE=console,buffer
+on-fail = exit
+
+[func.synapse_generate_configuration.body.log-type-file]
+[if:${LOG_TYPE,,}=file]
+op = env
+set = LOG_TYPE=buffer
+on-fail = exit
+
+[func.synapse_generate_configuration.body.log-format-structured]
+[if:LOG_FORMAT=json]
+op = env
+set = LOG_FORMAT=structured
+on-fail = exit
+
+[func.synapse_generate_configuration.body.log-format-precise]
+[if:LOG_FORMAT!=json, LOG_FORMAT!=structured]
+op = env
+set = LOG_FORMAT=precise
+on-fail = exit
+
+[func.synapse_generate_configuration.body.log-format-console-structured]
+[if:LOG_FORMAT_CONSOLE=json]
+op = env
+set = LOG_FORMAT_CONSOLE=structured
+on-fail = exit
+
+[func.synapse_generate_configuration.body.log-format-console-precise]
+[if:LOG_FORMAT_CONSOLE!=json, LOG_FORMAT_CONSOLE!=structured]
+op = env
+set = LOG_FORMAT_CONSOLE=precise
+on-fail = exit
+
+[func.synapse_generate_configuration.body.log-format-file-structured]
+[if:LOG_FORMAT_FILE=json]
+op = env
+set = LOG_FORMAT_FILE=structured
+on-fail = exit
+
+[func.synapse_generate_configuration.body.log-format-file-precise]
+[if:LOG_FORMAT_FILE!=json, LOG_FORMAT_FILE!=structured]
+op = env
+set = LOG_FORMAT_FILE=precise
+on-fail = exit
+
+[func.synapse_generate_configuration.body.keys-header]
+[if:file:${CONFIG_PATH%/}/keys=missing]
+op = write_file
+file = ${CONFIG_PATH%/}/keys
+owner = synapse:synapse
+mode = 0600
+text = ## Don't delete this file. This contains your keys and allows them to persist should you not be setting any SECRET_ variables
+on-fail = exit
+
+[func.synapse_generate_configuration.body.load-keys]
+op = env
+file = ${CONFIG_PATH%/}/keys
+on-fail = exit
+
+[func.synapse_generate_configuration.body.keys-form-export]
+[if:secret_form!=]
+op = env
+set = SECRET_FORM=${secret_form}
+on-fail = warn
+quiet = true
+
+[func.synapse_generate_configuration.body.keys-form-missing-flag]
+[if:SECRET_FORM=]
+op = env
+set = KEY_FORM_MISSING=1
+on-fail = warn
+quiet = true
+
+[func.synapse_generate_configuration.body.keys-form-gen]
+[if:KEY_FORM_MISSING=1]
+op = random
+kind = hex
+length = 64
+var = SECRET_FORM
+on-fail = exit
+
+[func.synapse_generate_configuration.body.keys-form-write]
+[if:KEY_FORM_MISSING=1]
+op = write_file
+file = ${CONFIG_PATH%/}/keys
+owner = synapse:synapse
+mode = 0600
+append = true
+text = secret_form = ${SECRET_FORM}
+on-fail = exit
+
+[func.synapse_generate_configuration.body.keys-macaroon-export]
+[if:secret_macaroon!=]
+op = env
+set = SECRET_MACAROON=${secret_macaroon}
+on-fail = warn
+quiet = true
+
+[func.synapse_generate_configuration.body.keys-macaroon-missing-flag]
+[if:SECRET_MACAROON=]
+op = env
+set = KEY_MACAROON_MISSING=1
+on-fail = warn
+quiet = true
+
+[func.synapse_generate_configuration.body.keys-macaroon-gen]
+[if:KEY_MACAROON_MISSING=1]
+op = random
+kind = hex
+length = 64
+var = SECRET_MACAROON
+on-fail = exit
+
+[func.synapse_generate_configuration.body.keys-macaroon-write]
+[if:KEY_MACAROON_MISSING=1]
+op = write_file
+file = ${CONFIG_PATH%/}/keys
+owner = synapse:synapse
+mode = 0600
+append = true
+text = secret_macaroon = ${SECRET_MACAROON}
+on-fail = exit
+
+[func.synapse_generate_configuration.body.keys-registration-export]
+[if:secret_registration!=]
+op = env
+set = SECRET_REGISTRATION=${secret_registration}
+on-fail = warn
+quiet = true
+
+[func.synapse_generate_configuration.body.keys-registration-missing-flag]
+[if:SECRET_REGISTRATION=]
+op = env
+set = KEY_REGISTRATION_MISSING=1
+on-fail = warn
+quiet = true
+
+[func.synapse_generate_configuration.body.keys-registration-gen]
+[if:KEY_REGISTRATION_MISSING=1]
+op = random
+kind = hex
+length = 64
+var = SECRET_REGISTRATION
+on-fail = exit
+
+[func.synapse_generate_configuration.body.keys-registration-write]
+[if:KEY_REGISTRATION_MISSING=1]
+op = write_file
+file = ${CONFIG_PATH%/}/keys
+owner = synapse:synapse
+mode = 0600
+append = true
+text = secret_registration = ${SECRET_REGISTRATION}
+on-fail = exit
+
+[func.synapse_generate_configuration.body.render-config]
+[if:file:${CONFIG_FILE_ABS}=missing]
+op = render_template
+src = /container/templates/synapse/homeserver.yaml.tmpl
+dest = ${CONFIG_FILE_ABS}
+vars = SERVER_NAME,SERVER_URL,HTTP_LISTEN_PORT,HTTP_ENABLE_TLS_LC,HTTP_ENABLE_X_FORWARDED_LC,HTTP_LISTEN_IP,HTTP_MODE,HTTP_ENABLE_COMPRESSION_LC,ENABLE_HTTP,ENABLE_METRICS,METRICS_LISTEN_PORT,METRICS_LISTEN_IP,DB_TYPE,DB_TRANSACTION_LIMIT,DB_USER,DB_PASS,DB_NAME,DB_HOST,DB_PORT,DB_POOL_MIN,DB_POOL_MAX,DB_SQLITE_ABS,CONFIG_PATH,CERT_PATH,SERVER_KEY,MEDIA_PATH,ENABLE_MEDIA_REPO,MEDIA_RETENTION_LOCAL,MEDIA_RETENTION_REMOTE,UPLOAD_PATH,MEDIA_MAX_UPLOAD_SIZE,MEDIA_MAX_IMAGE_PIXELS,MEDIA_MAX_SPIDER_SIZE,MEDIA_DYNAMIC_THUMBNAILS,TEMPLATE_PATH,CONTACT_ADMIN_EMAIL,SECRET_FORM,SECRET_MACAROON,SECRET_REGISTRATION
+on-fail = exit
+
+[func.synapse_generate_configuration.body.render-config-refresh]
+[if:REFRESH_CONFIGURATION=true]
+op = render_template
+src = /container/templates/synapse/homeserver.yaml.tmpl
+dest = ${CONFIG_FILE_ABS}
+vars = SERVER_NAME,SERVER_URL,HTTP_LISTEN_PORT,HTTP_ENABLE_TLS_LC,HTTP_ENABLE_X_FORWARDED_LC,HTTP_LISTEN_IP,HTTP_MODE,HTTP_ENABLE_COMPRESSION_LC,ENABLE_HTTP,ENABLE_METRICS,METRICS_LISTEN_PORT,METRICS_LISTEN_IP,DB_TYPE,DB_TRANSACTION_LIMIT,DB_USER,DB_PASS,DB_NAME,DB_HOST,DB_PORT,DB_POOL_MIN,DB_POOL_MAX,DB_SQLITE_ABS,CONFIG_PATH,CERT_PATH,SERVER_KEY,MEDIA_PATH,ENABLE_MEDIA_REPO,MEDIA_RETENTION_LOCAL,MEDIA_RETENTION_REMOTE,UPLOAD_PATH,MEDIA_MAX_UPLOAD_SIZE,MEDIA_MAX_IMAGE_PIXELS,MEDIA_MAX_SPIDER_SIZE,MEDIA_DYNAMIC_THUMBNAILS,TEMPLATE_PATH,CONTACT_ADMIN_EMAIL,SECRET_FORM,SECRET_MACAROON,SECRET_REGISTRATION
+on-fail = exit
+
+[func.synapse_generate_configuration.body.render-log-config]
+[if:file:${CONFIG_PATH}/${SERVER_NAME}_log.config=missing]
+op = render_template
+src = /container/templates/synapse/synapse-log.config.tmpl
+dest = ${CONFIG_PATH}/${SERVER_NAME}_log.config
+vars = LOG_FORMAT_FILE,LOG_PATH,LOG_FILE,LOG_BUFFER,LOG_LEVEL_FLUSH,LOG_INTERVAL_FLUSH_FORCE,LOG_FORMAT_CONSOLE,LOG_LEVEL_LDAP,LOG_LEVEL_LDAP_AUTH_PROVIDER,LOG_LEVEL_SHARED_SECRET_AUTHENTICATOR,LOG_LEVEL_SQL,LOG_LEVEL,LOG_TYPE
+on-fail = exit
+
+[func.synapse_generate_configuration.body.render-log-config-refresh]
+[if:REFRESH_CONFIGURATION=true]
+op = render_template
+src = /container/templates/synapse/synapse-log.config.tmpl
+dest = ${CONFIG_PATH}/${SERVER_NAME}_log.config
+vars = LOG_FORMAT_FILE,LOG_PATH,LOG_FILE,LOG_BUFFER,LOG_LEVEL_FLUSH,LOG_INTERVAL_FLUSH_FORCE,LOG_FORMAT_CONSOLE,LOG_LEVEL_LDAP,LOG_LEVEL_LDAP_AUTH_PROVIDER,LOG_LEVEL_SHARED_SECRET_AUTHENTICATOR,LOG_LEVEL_SQL,LOG_LEVEL,LOG_TYPE
+on-fail = exit
+
+[func.synapse_generate_configuration.body.signing-key]
+[if:file:${CERT_PATH}/${SERVER_KEY}_signing.key=missing]
+op = exec
+command = /usr/bin/generate_signing_key -o ${CERT_PATH}/${SERVER_KEY}_signing.key
+run-as = synapse:synapse
+on-fail = exit
+
+[func.synapse_generate_configuration.body.autogenerate-appservices]
+op = call
+func = synapse_autogenerate_appservice
+on-fail = exit
+
+[func.synapse_generate_configuration.body.db-wait]
+[if:${DB_TYPE,,}=postgres*]
+op = wait
+type = tcp
+host = ${DB_HOST}
+port = ${DB_PORT}
+timeout = 120s
+interval = 5s
+on-fail = exit

@@ -26,6 +26,7 @@ This repository will build a container with [Synapse](https://matrix.oprg/docs/p
 * [Maintenance](#maintenance)
   * [Shell Access](#shell-access)
 * [Support & Maintenance](#support--maintenance)
+* [Security](#security)
 * [License](#license)
 
 ## Installation
@@ -61,7 +62,13 @@ Have a look at the container registries and see what tags are available.
 
 #### Multi-Architecture Support
 
-Images are built for `amd64` by default, with optional support for `arm64` and other architectures.
+Images are built for `amd64` and `arm64`.
+
+#### Rootless Support
+
+Images run rootless two ways: With a user namespace (rootless Podman, Docker userns-remap) everything works as-is. With `--user UID:GID`, use GID `0` (eg `--user $(id -u):0`) so group writable paths stay accessible. User/Group setup is skipped automatically since you are already that UID. See [base image docs](https://github.com/nfrastack/container-base#running-as-rootless) for details.
+
+Running as root (default)? Set `-e CONTAINER_USER_SYNAPSE=UID` (see [Users and Groups](#users-and-groups)) to match your host UID so bindmounted files come out owned correctly.
 
 ### Quick Start
 
@@ -74,14 +81,16 @@ Images are built for `amd64` by default, with optional support for `arm64` and o
 
 The following directories are used for configuration and can be mapped for persistent storage.
 
-| Directory         | Description         |
-| ----------------- | ------------------- |
-| `/data/certs/`    | Signing Keys        |
-| `/data/config`    | Configuration Files |
-| `/data/media`     | Media / Assets      |
-| `/data/templates` | Email Templates     |
-| `/data/uploads`   | Uploaded Assets     |
-| `/logs`           | Log files           |
+| Directory          | Description                                   |
+| ------------------ | --------------------------------------------- |
+| `/data/certs/`     | Signing Keys                                  |
+| `/data/config`     | Configuration Files                           |
+| `/data/media`      | Media / Assets                                |
+| `/data/templates`  | Email Templates                               |
+| `/data/uploads`    | Uploaded Assets                               |
+| `/data/appservice` | Bridge / Application Service registrations    |
+| `/data/sqlite`     | SQLite database files (when `DB_TYPE=sqlite`) |
+| `/logs`            | Log files                                     |
 
 ## Configuration
 
@@ -92,9 +101,9 @@ The following directories are used for configuration and can be mapped for persi
 This image relies on a customized base image in order to work.
 Be sure to view the following repositories to understand all the customizable options:
 
-| Image                                                   | Description      |
-| ------------------------------------------------------- | ---------------- |
-| [OS Base](https://github.com/nfrastack/container-base/) | Base Image       |
+| Image                                                   | Description |
+| ------------------------------------------------------- | ----------- |
+| [OS Base](https://github.com/nfrastack/container-base/) | Base Image  |
 
 Below is the complete list of available options that can be used to customize your installation.
 
@@ -102,54 +111,57 @@ Below is the complete list of available options that can be used to customize yo
 
 #### Container Options
 
-| Variable             | Description                                          | Default                  |
-| -------------------- | ---------------------------------------------------- | ------------------------ |
-| `CERT_PATH`          | Signing Key Path                                     | `${DATA_PATH}/certs/`    |
-| `CONFIG_FILE`        | Configuration File                                   | `homeserver.yaml`        |
-| `CONFIG_PATH`        | Configuration File path                              | `${DATA_PATH}/config/`   |
-| `DATA_PATH`          | Data Path                                            | `/data/`                 |
-| `LOG_FORMAT`         | What format of logs `STANDARD` or `JSON`             | `STANDARD`               |
-| `LOG_FORMAT_CONSOLE` | What format of logs `STANDARD` or `JSON` for console | `${LOG_FORMAT}`          |
-| `LOG_FORMAT_FILE`    | What format of logs `STANDARD` or `JSON` for file    | `${LOG_FORMAT}`          |
-| `LOG_PATH`           | Log file path                                        | `/logs/`                 |
-| `LOG_TYPE`           | How to display logs `FILE`,`CONSOLE` or `BOTH`       | `FILE`                   |
-| `MEDIA_PATH`         | Media / Assets path                                  | `${DATA_PATH}/media`     |
-| `SETUP_MODE`         | Update configuration based on environment variables  | `AUTO`                   |
-| `TEMPLATE_PATH`      | Email Templates                                      | `${DATA_PATH}/templates` |
-| `UPLOAD_PATH`        | Uploads Path                                         | `${DATA_PATH}/uploads`   |
+| Variable                | Description                                          | Default                   |
+| ----------------------- | ---------------------------------------------------- | ------------------------- |
+| `CERT_PATH`             | Signing Key Path                                     | `${DATA_PATH}/certs/`     |
+| `CONFIG_FILE`           | Configuration File                                   | `homeserver.yaml`         |
+| `CONFIG_PATH`           | Configuration File path                              | `${DATA_PATH}/config/`    |
+| `DATA_PATH`             | Data Path                                            | `/data/`                  |
+| `LOG_FORMAT`            | What format of logs `STANDARD` or `JSON`             | `STANDARD`                |
+| `LOG_FORMAT_CONSOLE`    | What format of logs `STANDARD` or `JSON` for console | `${LOG_FORMAT}`           |
+| `LOG_FORMAT_FILE`       | What format of logs `STANDARD` or `JSON` for file    | `${LOG_FORMAT}`           |
+| `LOG_PATH`              | Log file path                                        | `/logs/`                  |
+| `LOG_TYPE`              | How to display logs `FILE`,`CONSOLE` or `BOTH`       | `FILE`                    |
+| `MEDIA_PATH`            | Media / Assets path                                  | `${DATA_PATH}/media`      |
+| `SETUP_MODE`            | Update configuration based on environment variables  | `AUTO`                    |
+| `TEMPLATE_PATH`         | Email Templates                                      | `${DATA_PATH}/templates`  |
+| `UPLOAD_PATH`           | Uploads Path                                         | `${DATA_PATH}/uploads`    |
+| `APPSERVICE_PATH`       | Application Service / Bridge registration directory  | `${DATA_PATH}/appservice` |
+| `REFRESH_CONFIGURATION` | Regenerate configuration and log files on startup    | `FALSE`                   |
 
 #### Application Options
 
-| Variable                                | Description                           | Default                  | `_FILE` |
-| --------------------------------------- | ------------------------------------- | ------------------------ | ------- |
-| `CREATE_ADMIN_USER`                     | Create Admin User on Startup          | `TRUE`                   |         |
-| `ADMIN_PASS`                            | Admin Password                        | `tiredofit`              | x       |
-| `ADMIN_USER`                            | Admin User Name                       | `synapse`                | x       |
-| `CONTACT_ADMIN_EMAIL`                   | Admin Contact Email                   | `admin@example.com`      |         |
-| `ENABLE_HTTP`                           | Enable HTTP Listeners                 | `TRUE`                   |         |
-| `ENABLE_METRICS`                        | Enable Metrics Listeners              | `TRUE`                   |         |
-| `HTTP_ENABLE_COMPRESSION`               | Enable Compression                    | `TRUE`                   |         |
-| `HTTP_ENABLE_TLS`                       | Enable TLS Services                   | `FALSE`                  |         |
-| `HTTP_ENABLE_X_FORWARDED`               |                                       | `TRUE`                   |         |
-| `HTTP_LISTEN_IP`                        | HTTP Listen Port                      | `0.0.0.0`                |         |
-| `HTTP_LISTEN_PORT`                      | HTTP Listen Port                      | `8008`                   |         |
-| `HTTP_MODE`                             | What resources to offer               | `client,federation`      |         |
-| `LOG_BUFFER`                            |                                       | `10`                     |         |
-| `LOG_FILE`                              | Log File                              | `homeserver.log`         |         |
-| `LOG_INTERVAL_FLUSH_FORCE`              |                                       | `5`                      |         |
-| `LOG_LEVEL_FLUSH`                       |                                       | `30`                     |         |
-| `LOG_LEVEL_LDAP_AUTH_PROVIDER`          | Log LDAP Auth Provider Level          | `${LOG_LEVEL}`           |         |
-| `LOG_LEVEL_LDAP`                        | Log LDAP Level                        | `${LOG_LEVEL}`           |         |
-| `LOG_LEVEL_SHARED_SECRET_AUTHENTICATOR` | Log Shared Secret Authenticator Level | `${LOG_LEVEL}`           |         |
-| `LOG_LEVEL_SQL`                         | Log SQL Level                         | `${LOG_LEVEL}`           |         |
-| `LOG_LEVEL`                             | Log Level                             | `INFO`                   |         |
-| `METRICS_LISTEN_IP`                     | Metrics Listen IP                     | `127.0.0.1`              |         |
-| `METRICS_LISTEN_PORT`                   | HTTP Listen Port                      | `8009`                   |         |
-| `SECRET_FORM`                           | Form secret                           | (autogenerated)          | x       |
-| `SECRET_MACAROON`                       | Macaroon secret                       | (autogenerated)          | x       |
-| `SECRET_REGISTRATION`                   | Registration secret                   | (autogenerated)          | x       |
-| `SERVER_NAME`                           | Server name eg `example.com`          |                          |         |
-| `SERVER_URL`                            | Server URL eg `https://example.com`   | `https://${SERVER_NAME}` |         |
+| Variable                                | Description                                                       | Default                  | `_FILE` |
+| --------------------------------------- | ----------------------------------------------------------------- | ------------------------ | ------- |
+| `CREATE_ADMIN_USER`                     | Create Admin User on Startup                                      | `TRUE`                   |         |
+| `ADMIN_PASS`                            | Admin Password                                                    | `tiredofit`              | x       |
+| `ADMIN_USER`                            | Admin User Name                                                   | `synapse`                | x       |
+| `CONTACT_ADMIN_EMAIL`                   | Admin Contact Email                                               | `admin@example.com`      |         |
+| `ENABLE_HTTP`                           | Enable HTTP Listeners                                             | `TRUE`                   |         |
+| `ENABLE_METRICS`                        | Enable Metrics Listeners                                          | `TRUE`                   |         |
+| `ENABLE_APPSERVICE_WATCHER`             | Watch bridge registration directory and reload Synapse on changes | `TRUE`                   |         |
+| `HTTP_ENABLE_COMPRESSION`               | Enable Compression                                                | `TRUE`                   |         |
+| `HTTP_ENABLE_TLS`                       | Enable TLS Services                                               | `FALSE`                  |         |
+| `HTTP_ENABLE_X_FORWARDED`               |                                                                   | `TRUE`                   |         |
+| `HTTP_LISTEN_IP`                        | HTTP Listen Port                                                  | `0.0.0.0`                |         |
+| `HTTP_LISTEN_PORT`                      | HTTP Listen Port                                                  | `8008`                   |         |
+| `HTTP_MODE`                             | What resources to offer                                           | `client,federation`      |         |
+| `LOG_BUFFER`                            |                                                                   | `10`                     |         |
+| `LOG_FILE`                              | Log File                                                          | `homeserver.log`         |         |
+| `LOG_INTERVAL_FLUSH_FORCE`              |                                                                   | `5`                      |         |
+| `LOG_LEVEL_FLUSH`                       |                                                                   | `30`                     |         |
+| `LOG_LEVEL_LDAP_AUTH_PROVIDER`          | Log LDAP Auth Provider Level                                      | `${LOG_LEVEL}`           |         |
+| `LOG_LEVEL_LDAP`                        | Log LDAP Level                                                    | `${LOG_LEVEL}`           |         |
+| `LOG_LEVEL_SHARED_SECRET_AUTHENTICATOR` | Log Shared Secret Authenticator Level                             | `${LOG_LEVEL}`           |         |
+| `LOG_LEVEL_SQL`                         | Log SQL Level                                                     | `${LOG_LEVEL}`           |         |
+| `LOG_LEVEL`                             | Log Level                                                         | `INFO`                   |         |
+| `METRICS_LISTEN_IP`                     | Metrics Listen IP                                                 | `127.0.0.1`              |         |
+| `METRICS_LISTEN_PORT`                   | HTTP Listen Port                                                  | `8009`                   |         |
+| `SECRET_FORM`                           | Form secret                                                       | (autogenerated)          | x       |
+| `SECRET_MACAROON`                       | Macaroon secret                                                   | (autogenerated)          | x       |
+| `SECRET_REGISTRATION`                   | Registration secret                                               | (autogenerated)          | x       |
+| `SERVER_NAME`                           | Server name eg `example.com`                                      |                          |         |
+| `SERVER_URL`                            | Server URL eg `https://example.com`                               | `https://${SERVER_NAME}` |         |
 
 #### Database Options
 
@@ -184,8 +196,8 @@ Below is the complete list of available options that can be used to customize yo
 
 | Type  | Name      | ID   |
 | ----- | --------- | ---- |
-| User  | `synapse` | 8080 |
-| Group | `synapse` | 8080 |
+| User  | `synapse` | 8008 |
+| Group | `synapse` | 8008 |
 
 ### Networking
 
@@ -212,6 +224,12 @@ For debugging and maintenance, `bash` and `sh` are available in the container.
 ## References
 
 * <https://matrix.org/docs/projects/server/synapse>
+
+## Security
+
+Do not report security issues in the public issue tracker. See
+[SECURITY.md](SECURITY.md) for the private reporting channels, what is in
+scope, and our disclosure policy.
 
 ## License
 
